@@ -42,6 +42,16 @@ export interface Me {
   upi_id: string | null;
   avatar_url: string | null;
   onboarded: boolean;
+  is_admin?: boolean;
+}
+
+export interface AdminUser {
+  id: string;
+  name: string;
+  email: string;
+  phone: string | null;
+  is_banned: boolean;
+  created_at: string;
 }
 
 export interface Member {

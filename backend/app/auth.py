@@ -99,6 +99,14 @@ def get_current_user(
     user = db.get(User, decode_token(creds.credentials))
     if user is None:
         fail(401, "BAD_TOKEN", "Session expired, sign in again")
+    if user.is_banned:
+        fail(403, "USER_BANNED", "Your account has been suspended")
+    return user
+
+
+def require_admin(user: User = Depends(get_current_user)) -> User:
+    if not user.is_admin:
+        fail(403, "FORBIDDEN", "Admin access required")
     return user
 
 

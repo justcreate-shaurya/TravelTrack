@@ -90,6 +90,17 @@ class MeOut(BaseModel):
     upi_id: str | None
     avatar_url: str | None
     onboarded: bool
+    is_admin: bool = False
+
+
+class AdminUserOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    name: str
+    email: str
+    phone: str | None
+    is_banned: bool
+    created_at: datetime
 
 
 class AuthOut(BaseModel):

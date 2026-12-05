@@ -35,6 +35,8 @@ def _upsert_user(db: Session, email: str, name: str, avatar: str | None) -> User
         user = User(email=email, name=name, avatar_url=avatar)
         db.add(user)
     else:
+        if user.is_banned:
+            fail(403, "USER_BANNED", "Your account has been suspended")
         user.avatar_url = avatar or user.avatar_url
     db.commit()
     db.refresh(user)
@@ -98,6 +100,9 @@ def request_otp(body: OtpRequestIn, db: Session = Depends(get_db)):
     email = body.email.lower().strip()
     if not is_campus_email(email):
         fail(403, "WRONG_DOMAIN", f"Use an @{s.allowed_domain} address")
+    existing = db.scalars(select(User).where(User.email == email)).first()
+    if existing is not None and existing.is_banned:
+        fail(403, "USER_BANNED", "Your account has been suspended")
 
     code = f"{secrets.randbelow(1_000_000):06d}"
     code_hash = _hash_otp(email, code, s.jwt_secret)
@@ -129,6 +134,9 @@ def verify_otp(body: OtpVerifyIn, db: Session = Depends(get_db)):
     email = body.email.lower().strip()
     if not is_campus_email(email):
         fail(403, "WRONG_DOMAIN", f"Use an @{s.allowed_domain} address")
+    existing = db.scalars(select(User).where(User.email == email)).first()
+    if existing is not None and existing.is_banned:
+        fail(403, "USER_BANNED", "Your account has been suspended")
 
     otp = db.scalars(
         select(EmailOtp)

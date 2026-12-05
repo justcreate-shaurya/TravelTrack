@@ -1,16 +1,18 @@
 "use client";
 
-import { BellRing, GraduationCap, LogOut, Mail } from "lucide-react";
+import { BellRing, GraduationCap, LogOut, Mail, ShieldAlert } from "lucide-react";
 import { motion } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import { Avatar, Badge, Button, Card, FadeIn, SPRING } from "@/components/ui";
+import { Avatar, Badge, Button, Card, FadeIn, Input, SPRING } from "@/components/ui";
 import { AppShell, PageHeader, ROUTES } from "@/components/ui/AppShell";
+import { api, errorMessage } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { haptic } from "@/lib/haptics";
 import { currentSubscription, disablePush, enablePush, pushSupported } from "@/lib/push";
 import { useStore } from "@/lib/store";
+import type { AdminUser } from "@/lib/types";
 
 import { ProfileForm } from "./ProfileForm";
 
@@ -60,6 +62,8 @@ export default function ProfilePage() {
 
       <div className="lg:[&>:first-child]:mt-3">
       <PushSetting />
+
+      {me.is_admin && <AdminUsersCard myId={me.id} />}
 
       <FadeIn className="mt-4" delay={0.15}>
         <Button variant="danger" size="lg" full icon={<LogOut size={20} strokeWidth={1.75} aria-hidden />} onClick={signOut}>
@@ -146,6 +150,88 @@ function PushSetting() {
             aria-hidden
           />
         </button>
+      </Card>
+    </FadeIn>
+  );
+}
+
+function AdminUsersCard({ myId }: { myId: string }) {
+  const showToast = useStore((s) => s.showToast);
+  const [users, setUsers] = useState<AdminUser[]>([]);
+  const [query, setQuery] = useState("");
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
+
+  useEffect(() => {
+    api
+      .adminUsers()
+      .then((list) => {
+        setUsers(list);
+        setLoaded(true);
+      })
+      .catch(() => setLoaded(true));
+  }, []);
+
+  const toggleBan = async (u: AdminUser) => {
+    setBusyId(u.id);
+    try {
+      const updated = u.is_banned ? await api.unbanUser(u.id) : await api.banUser(u.id);
+      setUsers((prev) => prev.map((x) => (x.id === u.id ? updated : x)));
+      showToast(updated.is_banned ? `Banned ${updated.email}` : `Unbanned ${updated.email}`, "success");
+    } catch (err) {
+      showToast(errorMessage(err, "Action failed"), "error");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const q = query.trim().toLowerCase();
+  const filtered = q ? users.filter((u) => u.email.toLowerCase().includes(q) || u.name.toLowerCase().includes(q)) : users;
+
+  return (
+    <FadeIn className="mt-4" delay={0.12}>
+      <Card tone="surface" className="space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="flex items-center gap-2 text-lg font-semibold">
+            <ShieldAlert size={18} strokeWidth={1.75} className="text-danger" aria-hidden />
+            Admin · Users ({users.length})
+          </h2>
+        </div>
+        <Input
+          type="search"
+          placeholder="Search name or email..."
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        {!loaded ? (
+          <p className="text-label text-ink3">Loading users...</p>
+        ) : filtered.length === 0 ? (
+          <p className="text-label text-ink3">No matching users.</p>
+        ) : (
+          <ul className="max-h-72 divide-y divide-line overflow-y-auto">
+            {filtered.map((u) => (
+              <li key={u.id} className="flex items-center justify-between gap-3 py-2.5">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium text-ink">
+                    {u.name} {u.is_banned && <span className="text-xs font-semibold text-danger">· Banned</span>}
+                  </p>
+                  <p className="truncate text-label text-ink3">{u.email}</p>
+                </div>
+                {u.id !== myId && (
+                  <Button
+                    size="sm"
+                    variant={u.is_banned ? "soft" : "danger"}
+                    loading={busyId === u.id}
+                    disabled={busyId !== null}
+                    onClick={() => void toggleBan(u)}
+                  >
+                    {u.is_banned ? "Unban" : "Ban"}
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
       </Card>
     </FadeIn>
   );

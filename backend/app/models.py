@@ -63,11 +63,18 @@ class User(Base):
     batch: Mapped[str | None] = mapped_column(String(8))
     upi_id: Mapped[str | None] = mapped_column(String(120))
     avatar_url: Mapped[str | None] = mapped_column(Text)
+    is_banned: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
     @property
     def onboarded(self) -> bool:
         return bool(self.phone)
+
+    @property
+    def is_admin(self) -> bool:
+        from .config import get_settings
+
+        return self.email.lower() in get_settings().admin_email_set
 
 
 class Pool(Base):

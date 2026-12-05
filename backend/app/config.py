@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     ms_tenant_id: str = ""  # Directory (tenant) ID GUID; empty = any work/school tenant
     allowed_domain: str = "plaksha.edu.in"
     dev_login: bool = False
+    admin_emails: str = ""
 
     # Email OTP authentication (Webhook/Apps Script, Brevo API, Resend API, or SMTP STARTTLS)
     otp_enabled: bool = True
@@ -58,6 +59,10 @@ class Settings(BaseSettings):
         if self.allowed_domain.strip() in ("", "*"):
             return "common"
         return "organizations"
+
+    @property
+    def admin_email_set(self) -> set[str]:
+        return {e.strip().lower() for e in self.admin_emails.split(",") if e.strip()}
 
     @property
     def cors_origin_list(self) -> list[str]:

@@ -33,6 +33,7 @@ create table if not exists users (
   batch       varchar(8),                          -- graduating year, e.g. '2029'
   upi_id      varchar(120),
   avatar_url  text,
+  is_banned   boolean not null default false,
   created_at  timestamptz not null default now()
 );
 create index if not exists ix_users_phone on users (phone);

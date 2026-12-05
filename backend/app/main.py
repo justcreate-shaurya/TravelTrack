@@ -10,7 +10,7 @@ from .config import get_settings
 from .db import Base, SessionLocal, engine, retire_outdated_tables
 from .models import User
 from .realtime import broadcaster
-from .routers import auth, places, pools, users
+from .routers import admin, auth, places, pools, users
 from .scheduler import start_scheduler
 
 logging.basicConfig(level=logging.INFO)
@@ -43,6 +43,7 @@ app.include_router(auth.router)
 app.include_router(users.router)
 app.include_router(pools.router)
 app.include_router(places.router)
+app.include_router(admin.router)
 
 
 @app.get("/health")
@@ -59,7 +60,8 @@ async def board_socket(ws: WebSocket, token: str = ""):
         await ws.close(code=4401)
         return
     with SessionLocal() as db:
-        if db.get(User, user_id) is None:
+        user = db.get(User, user_id)
+        if user is None or user.is_banned:
             await ws.close(code=4401)
             return
 

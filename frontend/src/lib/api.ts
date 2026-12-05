@@ -1,4 +1,5 @@
 import type {
+  AdminUser,
   AuthResponse,
   BookedVia,
   Match,
@@ -85,6 +86,11 @@ export const api = {
   me: () => request<Me>("/me"),
   updateMe: (body: Partial<Pick<Me, "name" | "phone" | "batch" | "upi_id">>) =>
     request<Me>("/me", { method: "PATCH", json: body }),
+
+  // Admin
+  adminUsers: () => request<AdminUser[]>("/admin/users"),
+  banUser: (userId: string) => request<AdminUser>(`/admin/users/${userId}/ban`, { method: "POST" }),
+  unbanUser: (userId: string) => request<AdminUser>(`/admin/users/${userId}/unban`, { method: "POST" }),
 
   // Places
   presets: () => request<Preset[]>("/places/presets"),
