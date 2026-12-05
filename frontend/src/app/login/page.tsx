@@ -238,11 +238,14 @@ export default function LoginPage() {
                   <Field
                     label="Enter 6-digit code"
                     hint={
-                      otpNotice ?? (
-                        <>
-                          Code sent to <span className="font-semibold text-ink">{otpEmail.trim()}</span>
-                        </>
-                      )
+                      <>
+                        {otpNotice ?? (
+                          <>
+                            Code sent to <span className="font-semibold text-ink">{otpEmail.trim()}</span>.
+                          </>
+                        )}{" "}
+                        Check your spam/junk folder if you don&apos;t see it.
+                      </>
                     }
                   >
                     <Input
