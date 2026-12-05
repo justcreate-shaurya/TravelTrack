@@ -17,7 +17,9 @@ ALGO = "HS256"
 
 
 def is_campus_email(email: str) -> bool:
-    domain = get_settings().allowed_domain.lower()
+    domain = get_settings().allowed_domain.lower().strip()
+    if not domain or domain == "*":
+        return "@" in email.strip()
     return email.lower().strip().endswith("@" + domain)
 
 

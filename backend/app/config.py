@@ -40,7 +40,11 @@ class Settings(BaseSettings):
 
     @property
     def ms_authority_tenant(self) -> str:
-        return self.ms_tenant_id or "organizations"
+        if self.ms_tenant_id:
+            return self.ms_tenant_id
+        if self.allowed_domain.strip() in ("", "*"):
+            return "common"
+        return "organizations"
 
     @property
     def cors_origin_list(self) -> list[str]:

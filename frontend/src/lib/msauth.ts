@@ -65,7 +65,7 @@ export async function startMicrosoftLogin(opts: {
     code_challenge: challenge,
     code_challenge_method: "S256",
     prompt: "select_account",
-    domain_hint: opts.domainHint,
+    ...(opts.domainHint ? { domain_hint: opts.domainHint } : {}),
   });
   window.location.assign(
     `https://login.microsoftonline.com/${encodeURIComponent(opts.tenant)}/oauth2/v2.0/authorize?${params}`,

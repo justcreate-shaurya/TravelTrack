@@ -153,7 +153,9 @@ export default function LoginPage() {
             </Button>
           ) : null}
 
-          <p className="text-center text-label text-ink3">Use your @{domain} Office 365 account.</p>
+          <p className="text-center text-label text-ink3">
+            {domain ? `Use your @${domain} Office 365 account.` : "Sign in with your Microsoft account."}
+          </p>
 
           {meta?.dev_login && (
             <form onSubmit={devLogin} className="space-y-3 rounded-card bg-surface p-4 shadow-card">
@@ -165,7 +167,7 @@ export default function LoginPage() {
                   autoCapitalize="none"
                   autoCorrect="off"
                   spellCheck={false}
-                  placeholder={`firstname.lastname@${meta.allowed_domain}`}
+                  placeholder={meta.allowed_domain ? `firstname.lastname@${meta.allowed_domain}` : "name@example.com"}
                   value={devEmail}
                   onChange={(e) => setDevEmail(e.target.value)}
                 />

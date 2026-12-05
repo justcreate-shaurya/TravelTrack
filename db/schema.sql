@@ -28,7 +28,7 @@ exception when duplicate_object then null; end $$;
 create table if not exists users (
   id          uuid primary key default gen_random_uuid(),
   name        varchar(120) not null,
-  email       varchar(254) not null unique check (lower(email) like '%@plaksha.edu.in'),
+  email       varchar(254) not null unique,
   phone       varchar(20),                         -- E.164 digits without '+', used for wa.me links
   batch       varchar(8),                          -- graduating year, e.g. '2029'
   upi_id      varchar(120),
