@@ -18,9 +18,11 @@ class Settings(BaseSettings):
     allowed_domain: str = "plaksha.edu.in"
     dev_login: bool = False
 
-    # Email OTP authentication (Brevo API, Resend API, or SMTP STARTTLS)
+    # Email OTP authentication (Webhook/Apps Script, Brevo API, Resend API, or SMTP STARTTLS)
     otp_enabled: bool = True
     otp_ttl_minutes: int = 10
+    email_webhook_url: str = ""
+    email_webhook_secret: str = ""
     brevo_api_key: str = ""
     resend_api_key: str = ""
     smtp_host: str = ""
