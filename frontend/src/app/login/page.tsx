@@ -1,11 +1,11 @@
 "use client";
 
-import { ArrowRight, Car, FlaskConical, MapPin, Navigation, Route } from "lucide-react";
+import { ArrowRight, Car, FlaskConical, Mail, MapPin, Navigation, Route } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 
-import { AvatarStack, Badge, Button, FadeIn, Field, Input, PageTransition, SeatDots, SPRING_POP } from "@/components/ui";
+import { AvatarStack, Badge, Button, Card, FadeIn, Field, Input, PageTransition, SeatDots, SPRING_POP } from "@/components/ui";
 import { ROUTES } from "@/components/ui/AppShell";
 import { api, errorMessage } from "@/lib/api";
 import { startMicrosoftLogin } from "@/lib/msauth";
@@ -26,7 +26,11 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [offline, setOffline] = useState(false);
   const [devEmail, setDevEmail] = useState("");
-  const [busy, setBusy] = useState<"microsoft" | "dev" | null>(null);
+  const [otpEmail, setOtpEmail] = useState("");
+  const [otpCode, setOtpCode] = useState("");
+  const [otpStep, setOtpStep] = useState<"email" | "code">("email");
+  const [otpNotice, setOtpNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState<"microsoft" | "dev" | "otp-request" | "otp-verify" | "otp-resend" | null>(null);
 
   useEffect(() => {
     if (token) router.replace(nextPath());
@@ -78,7 +82,66 @@ export default function LoginPage() {
     }
   };
 
+  const requestOtpCode = async (mode: "otp-request" | "otp-resend") => {
+    const email = otpEmail.trim();
+    if (!email) return;
+    setBusy(mode);
+    setError(null);
+    setOtpNotice(null);
+    try {
+      const res = await api.requestOtp(email);
+      setOtpStep("code");
+      if (mode === "otp-resend") {
+        const mins = Math.max(1, Math.round(res.expires_in_seconds / 60));
+        setOtpNotice(`New code sent (valid for ${mins} min).`);
+      }
+    } catch (err) {
+      setError(errorMessage(err, "Couldn't send login code"));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleOtpEmailSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    await requestOtpCode("otp-request");
+  };
+
+  const handleOtpVerifySubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy("otp-verify");
+    setError(null);
+    setOtpNotice(null);
+    try {
+      const res = await api.verifyOtp(otpEmail.trim(), otpCode.trim());
+      setAuth(res.token, res.user);
+      router.replace(res.user.onboarded ? nextPath() : ROUTES.onboarding);
+    } catch (err) {
+      setError(errorMessage(err, "Verification failed"));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const changeOtpEmail = () => {
+    setOtpStep("email");
+    setOtpCode("");
+    setOtpNotice(null);
+    setError(null);
+  };
+
   const domain = meta?.allowed_domain ?? "plaksha.edu.in";
+  const helperText = meta?.otp_enabled
+    ? meta.ms_client_id
+      ? domain
+        ? `Use your @${domain} account.`
+        : "Sign in with an email code or your Microsoft account."
+      : domain
+        ? `Use your @${domain} email address.`
+        : "Enter your email address to receive a 6-digit login code."
+    : domain
+      ? `Use your @${domain} Office 365 account.`
+      : "Sign in with your Microsoft account.";
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-phone flex-col bg-canvas lg:max-w-none text-ink">
@@ -133,6 +196,104 @@ export default function LoginPage() {
             </motion.div>
           )}
 
+          {meta?.otp_enabled && (
+            <Card pad="sm">
+              {otpStep === "email" ? (
+                <form onSubmit={handleOtpEmailSubmit} className="space-y-3">
+                  <Field
+                    label="Email sign-in"
+                    aside={
+                      <span className="inline-flex items-center gap-1">
+                        <Mail size={13} strokeWidth={1.75} aria-hidden />
+                        6-digit code
+                      </span>
+                    }
+                  >
+                    <Input
+                      type="email"
+                      required
+                      inputMode="email"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      autoComplete="email"
+                      placeholder={domain ? `firstname.lastname@${domain}` : "you@example.com"}
+                      value={otpEmail}
+                      onChange={(e) => setOtpEmail(e.target.value)}
+                    />
+                  </Field>
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    full
+                    loading={busy === "otp-request"}
+                    disabled={busy !== null}
+                    iconRight={<ArrowRight size={18} strokeWidth={1.75} aria-hidden />}
+                  >
+                    Send login code
+                  </Button>
+                </form>
+              ) : (
+                <form onSubmit={handleOtpVerifySubmit} className="space-y-3">
+                  <Field
+                    label="Enter 6-digit code"
+                    hint={
+                      otpNotice ?? (
+                        <>
+                          Code sent to <span className="font-semibold text-ink">{otpEmail.trim()}</span>
+                        </>
+                      )
+                    }
+                  >
+                    <Input
+                      type="text"
+                      required
+                      inputMode="numeric"
+                      pattern="[0-9]{6}"
+                      maxLength={6}
+                      autoComplete="one-time-code"
+                      placeholder="123456"
+                      className="tnum tracking-[0.25em]"
+                      value={otpCode}
+                      onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    />
+                  </Field>
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    full
+                    loading={busy === "otp-verify"}
+                    disabled={busy !== null || otpCode.length !== 6}
+                    iconRight={<ArrowRight size={18} strokeWidth={1.75} aria-hidden />}
+                  >
+                    Verify &amp; Sign in
+                  </Button>
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={busy !== null}
+                      onClick={changeOtpEmail}
+                    >
+                      Change email
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      loading={busy === "otp-resend"}
+                      disabled={busy !== null}
+                      onClick={() => requestOtpCode("otp-resend")}
+                    >
+                      Resend code
+                    </Button>
+                  </div>
+                </form>
+              )}
+            </Card>
+          )}
+
           {meta?.ms_client_id ? (
             <Button
               variant="dark"
@@ -145,7 +306,7 @@ export default function LoginPage() {
             >
               Sign in with Microsoft
             </Button>
-          ) : meta && !meta.dev_login ? (
+          ) : meta && !meta.otp_enabled && !meta.dev_login ? (
             <p className="rounded-input bg-soft px-4 py-3 text-sm text-ink2">Microsoft sign-in isn&apos;t set up on the server yet.</p>
           ) : !meta && !offline ? (
             <Button variant="dark" size="lg" full loading disabled aria-label="Loading sign-in">
@@ -154,7 +315,7 @@ export default function LoginPage() {
           ) : null}
 
           <p className="text-center text-label text-ink3">
-            {domain ? `Use your @${domain} Office 365 account.` : "Sign in with your Microsoft account."}
+            {helperText}
           </p>
 
           {meta?.dev_login && (

@@ -78,6 +78,10 @@ export const api = {
   microsoftLogin: (id_token: string, nonce: string) =>
     request<AuthResponse>("/auth/microsoft", { method: "POST", json: { id_token, nonce } }),
   devLogin: (email: string) => request<AuthResponse>("/auth/dev", { method: "POST", json: { email } }),
+  requestOtp: (email: string) =>
+    request<{ ok: boolean; expires_in_seconds: number }>("/auth/otp/request", { method: "POST", json: { email } }),
+  verifyOtp: (email: string, code: string) =>
+    request<AuthResponse>("/auth/otp/verify", { method: "POST", json: { email, code } }),
   me: () => request<Me>("/me"),
   updateMe: (body: Partial<Pick<Me, "name" | "phone" | "batch" | "upi_id">>) =>
     request<Me>("/me", { method: "PATCH", json: body }),

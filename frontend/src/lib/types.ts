@@ -157,6 +157,7 @@ export interface Meta {
   ms_client_id: string;
   ms_tenant: string;
   dev_login: boolean;
+  otp_enabled: boolean;
   allowed_domain: string;
   vapid_public_key: string;
   match_grace_minutes: number;
