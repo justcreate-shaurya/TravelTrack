@@ -1,3 +1,4 @@
+import re
 import uuid
 from typing import Literal
 from datetime import datetime, timedelta, timezone
@@ -28,6 +29,48 @@ class MicrosoftLoginIn(BaseModel):
 class DevLoginIn(BaseModel):
     email: str
     name: str | None = None
+
+
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _normalize_email(v: str) -> str:
+    cleaned = v.strip().lower()
+    if not _EMAIL_RE.match(cleaned) or len(cleaned) > 254:
+        raise ValueError("Enter a valid email address")
+    return cleaned
+
+
+class OtpRequestIn(BaseModel):
+    email: str
+
+    @field_validator("email")
+    @classmethod
+    def _email(cls, v: str) -> str:
+        return _normalize_email(v)
+
+
+class OtpRequestOut(BaseModel):
+    ok: bool
+    expires_in_seconds: int
+
+
+class OtpVerifyIn(BaseModel):
+    email: str
+    code: str
+
+    @field_validator("email")
+    @classmethod
+    def _email(cls, v: str) -> str:
+        return _normalize_email(v)
+
+    @field_validator("code")
+    @classmethod
+    def _code(cls, v: str) -> str:
+        cleaned = v.strip()
+        if not (cleaned.isdigit() and len(cleaned) == 6):
+            raise ValueError("Enter the 6-digit code")
+        return cleaned
 
 
 class PublicUser(BaseModel):
@@ -330,6 +373,7 @@ class MetaOut(BaseModel):
     ms_client_id: str
     ms_tenant: str  # tenant GUID, or "organizations"
     dev_login: bool
+    otp_enabled: bool
     allowed_domain: str
     vapid_public_key: str
     match_grace_minutes: int

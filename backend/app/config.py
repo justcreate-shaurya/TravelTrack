@@ -18,6 +18,16 @@ class Settings(BaseSettings):
     allowed_domain: str = "plaksha.edu.in"
     dev_login: bool = False
 
+    # Email OTP authentication (Resend API or SMTP STARTTLS)
+    otp_enabled: bool = True
+    otp_ttl_minutes: int = 10
+    resend_api_key: str = ""
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    email_from: str = ""
+
     cors_origins: str = "http://localhost:3000"
 
     vapid_public_key: str = ""

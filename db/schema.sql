@@ -94,6 +94,17 @@ create table if not exists push_subscriptions (
 );
 create index if not exists ix_push_user on push_subscriptions (user_id);
 
+create table if not exists email_otps (
+  id          uuid primary key default gen_random_uuid(),
+  email       varchar(254) not null,
+  code_hash   varchar(64) not null,
+  expires_at  timestamptz not null,
+  attempts    int not null default 0,
+  used        boolean not null default false,
+  created_at  timestamptz not null default now()
+);
+create index if not exists ix_email_otps_email on email_otps (email);
+
 -- Optional: run the archive step in-database with Supabase pg_cron instead of APScheduler.
 -- (Push reminders still need the API process, so keep SCHEDULER_ENABLED=true for those.)
 -- select cron.schedule('traveltrack-archive', '*/10 * * * *', $$
