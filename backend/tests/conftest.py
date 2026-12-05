@@ -8,6 +8,7 @@ os.environ.update(
     DEV_LOGIN="true",
     SCHEDULER_ENABLED="false",
     JWT_SECRET="test-secret-test-secret-test-secret",
+    ALLOWED_DOMAIN="plaksha.edu.in",
     VAPID_PUBLIC_KEY="",
     VAPID_PRIVATE_KEY="",
     MS_CLIENT_ID="11111111-2222-3333-4444-555555555555",

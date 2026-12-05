@@ -5,13 +5,49 @@ import ssl
 import urllib.error
 import urllib.request
 from email.message import EmailMessage
+from email.utils import parseaddr
 
 from .config import get_settings
 from .errors import fail
 
 log = logging.getLogger(__name__)
 
+BREVO_URL = "https://api.brevo.com/v3/smtp/email"
 RESEND_URL = "https://api.resend.com/emails"
+
+
+def _send_via_brevo(api_key: str, from_addr: str, to_email: str, subject: str, text_body: str, html_body: str) -> None:
+    name, email = parseaddr(from_addr)
+    sender = {"email": email or from_addr}
+    if name:
+        sender["name"] = name
+    payload = json.dumps(
+        {
+            "sender": sender,
+            "to": [{"email": to_email}],
+            "subject": subject,
+            "textContent": text_body,
+            "htmlContent": html_body,
+        }
+    ).encode("utf-8")
+    req = urllib.request.Request(
+        BREVO_URL,
+        data=payload,
+        headers={
+            "api-key": api_key,
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "User-Agent": "TravelTrack/1.0",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            if resp.status >= 400:
+                fail(502, "EMAIL_SEND_FAILED", "Couldn't send the login code email, try again")
+    except (urllib.error.URLError, urllib.error.HTTPError, OSError) as exc:
+        log.exception("Brevo email send failed: %s", exc)
+        fail(502, "EMAIL_SEND_FAILED", "Couldn't send the login code email, try again")
 
 
 def _send_via_resend(api_key: str, from_addr: str, to_email: str, subject: str, text_body: str, html_body: str) -> None:
@@ -87,6 +123,13 @@ def send_otp_email(to_email: str, code: str, ttl_minutes: int) -> None:
         f"<p style=\"font-size:24px;font-weight:700;letter-spacing:4px;margin:16px 0;\">{code}</p>"
         f"<p>It expires in {ttl_minutes} minutes. If you didn't request this, you can ignore this email.</p>"
     )
+
+    if s.brevo_api_key.strip():
+        from_addr = s.email_from.strip() or s.smtp_user.strip()
+        if not from_addr:
+            fail(503, "EMAIL_NOT_CONFIGURED", "EMAIL_FROM must be set when using Brevo")
+        _send_via_brevo(s.brevo_api_key.strip(), from_addr, to_email, subject, text_body, html_body)
+        return
 
     if s.resend_api_key.strip():
         from_addr = s.email_from.strip() or "TravelTrack <onboarding@resend.dev>"
