@@ -21,7 +21,7 @@ export function AuditLogTab() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await api.adminAuditLogs(page, PAGE_LIMIT);
+      const res = await api.adminAuditLogs((page - 1) * PAGE_LIMIT, PAGE_LIMIT);
       setItems(res.items);
       setTotal(res.total);
     } catch (err) {
@@ -73,7 +73,7 @@ export function AuditLogTab() {
             </div>
 
             <p className="text-label text-ink2">
-              By {log.admin_name || log.admin_email || log.admin_id}
+              By {log.admin?.name || log.admin?.email || log.admin_id || "System"}
             </p>
 
             {log.reason && <p className="rounded-inner bg-soft px-3 py-2 text-sm text-ink">{log.reason}</p>}

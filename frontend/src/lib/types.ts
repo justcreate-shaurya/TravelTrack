@@ -180,33 +180,47 @@ export interface AuthResponse {
 }
 
 export interface AdminOverview {
+  total_users: number;
+  banned_users: number;
   active_pools: number;
+  open_pools: number;
+  full_pools: number;
+  booked_pools: number;
+  departed_pools: number;
+  open_reports: number;
+  total_announcements: number;
   seats_taken: number;
   total_seats: number;
   seat_fill_rate: number;
   top_routes: { origin: string; destination: string; count: number }[];
   recent_signups: number;
-  open_reports: number;
 }
 
-export interface AdminContactUser {
+export interface AdminUserSummary {
   id: string;
   name: string;
   email: string;
   phone: string | null;
+  batch: string | null;
+  upi_id: string | null;
 }
 
+export type AdminContactUser = AdminUserSummary;
+
 export interface AdminPoolMember {
-  user: AdminContactUser;
+  user: AdminUserSummary;
   seats: number;
   is_booker: boolean;
   has_paid: boolean;
+  joined_at: string;
 }
 
 export interface AdminPool {
   id: string;
-  origin_name: string;
-  dest_name: string;
+  origin: Place;
+  destination: Place;
+  direction: PoolDirection;
+  distance_km: number;
   meeting_point: string;
   window_start: string;
   window_end: string;
@@ -217,7 +231,7 @@ export interface AdminPool {
   status: PoolStatus | "cancelled";
   total_fare: number | null;
   booked_via: BookedVia | null;
-  creator: AdminContactUser;
+  creator: AdminUserSummary;
   members: AdminPoolMember[];
   settlement: Settlement | null;
 }
@@ -253,36 +267,35 @@ export type ReportStatus = "open" | "resolved" | "dismissed";
 export interface UserReport {
   id: string;
   reporter_id: string;
-  reporter_name: string;
   reported_user_id: string;
-  reported_user_name: string;
-  reported_user_email: string;
   pool_id: string | null;
   category: string;
   details: string;
   status: ReportStatus;
   admin_notes: string | null;
+  resolved_by: string | null;
   created_at: string;
   resolved_at: string | null;
+  reporter: AdminUserSummary | null;
+  reported_user: AdminUserSummary | null;
 }
 
 export interface AuditLog {
   id: string;
-  admin_id: string;
-  admin_name?: string | null;
-  admin_email?: string | null;
+  admin_id: string | null;
+  admin: AdminUserSummary | null;
   action: string;
-  target_type?: string | null;
-  target_id?: string | null;
-  reason?: string | null;
-  details?: Record<string, unknown> | string | null;
+  target_type: string;
+  target_id: string;
+  reason: string | null;
+  metadata: Record<string, unknown>;
   created_at: string;
 }
 
 export interface AuditLogPage {
   items: AuditLog[];
   total: number;
-  page: number;
+  offset: number;
   limit: number;
 }
 

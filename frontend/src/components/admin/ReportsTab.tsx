@@ -99,11 +99,13 @@ export function ReportsTab() {
                     </Badge>
                   </div>
                   <p className="text-base font-semibold">
-                    {r.reported_user_name}{" "}
-                    <span className="text-label font-normal text-ink3">({r.reported_user_email})</span>
+                    {r.reported_user?.name ?? r.reported_user_id}{" "}
+                    {r.reported_user?.email && (
+                      <span className="text-label font-normal text-ink3">({r.reported_user.email})</span>
+                    )}
                   </p>
                   <p className="tnum text-label text-ink3">
-                    Reported by {r.reporter_name} · {dayLabel(r.created_at)} {hhmm(r.created_at)}
+                    Reported by {r.reporter?.name ?? r.reporter_id} · {dayLabel(r.created_at)} {hhmm(r.created_at)}
                   </p>
                 </div>
 

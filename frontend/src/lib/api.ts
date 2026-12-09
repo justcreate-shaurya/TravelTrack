@@ -125,8 +125,8 @@ export const api = {
     request<UserReport[]>(`/admin/reports${status ? `?status=${encodeURIComponent(status)}` : ""}`),
   resolveReport: (id: string, body: { status: "resolved" | "dismissed"; admin_notes?: string | null }) =>
     request<UserReport>(`/admin/reports/${id}/resolve`, { method: "POST", json: body }),
-  adminAuditLogs: (page = 1, limit = 25) =>
-    request<AuditLogPage>(`/admin/audit-logs?page=${page}&limit=${limit}`),
+  adminAuditLogs: (offset = 0, limit = 25) =>
+    request<AuditLogPage>(`/admin/audit-logs?offset=${offset}&limit=${limit}`),
   createAnnouncement: (body: { title: string; body: string; pool_id?: string | null; send_push?: boolean; send_email?: boolean }) =>
     request<Announcement>("/admin/announcements", { method: "POST", json: body }),
   createReport: (body: { reported_user_id: string; pool_id?: string | null; category: string; details: string }) =>

@@ -229,7 +229,14 @@ def test_admin_pool_interventions(client, monkeypatch):
 
         edited = client.patch(
             f"/admin/pools/{pid}",
-            json={"vehicle": "sedan", "max_seats": 4, "meeting_point": "Gate 2", "reason": "Bigger cab"},
+            json={
+                "vehicle": "sedan",
+                "max_seats": 4,
+                "meeting_point": "Gate 2",
+                "origin_name": "Plaksha Gate",
+                "dest_name": "IXC Airport",
+                "reason": "Bigger cab",
+            },
             headers=admin_h,
         )
         assert edited.status_code == 200
@@ -238,6 +245,28 @@ def test_admin_pool_interventions(client, monkeypatch):
         assert edited.json()["seats_open"] == 2
         assert edited.json()["status"] == "open"
         assert edited.json()["meeting_point"] == "Gate 2"
+        assert edited.json()["origin"]["name"] == "Plaksha Gate"
+        assert edited.json()["destination"]["name"] == "IXC Airport"
+
+        new_start, new_end = _future_window(6)
+        bad_win = client.patch(
+            f"/admin/pools/{pid}",
+            json={"window_start": new_end, "window_end": new_start},
+            headers=admin_h,
+        )
+        assert bad_win.status_code == 422
+
+        good_win = client.patch(
+            f"/admin/pools/{pid}",
+            json={"window_start": new_start, "window_end": new_end},
+            headers=admin_h,
+        )
+        assert good_win.status_code == 200
+
+        c_detail = client.get(f"/admin/users/{c_id}", headers=admin_h)
+        assert c_detail.status_code == 200
+        assert c_detail.json()["active_pools_count"] == 1
+        assert c_detail.json()["past_rides_count"] == 0
 
         shrink_err = client.patch(f"/admin/pools/{pid}", json={"max_seats": 2}, headers=admin_h)
         assert shrink_err.status_code == 200
@@ -308,12 +337,21 @@ def test_reports_announcements_overview_and_audit_logs(client, monkeypatch):
         open_reps = client.get("/admin/reports?status=open", headers=admin_h)
         assert open_reps.status_code == 200
         assert len(open_reps.json()) == 1
+        assert open_reps.json()[0]["reporter"]["email"] == "u1@plaksha.edu.in"
+        assert open_reps.json()[0]["reported_user"]["email"] == "u2@plaksha.edu.in"
 
         ov_before = client.get("/admin/overview", headers=admin_h).json()
         assert ov_before["total_users"] == 3
         assert ov_before["active_pools"] == 1
         assert ov_before["open_pools"] == 1
         assert ov_before["open_reports"] == 1
+        assert ov_before["seats_taken"] == 1
+        assert ov_before["total_seats"] == 3
+        assert ov_before["seat_fill_rate"] == round(1 / 3, 4)
+        assert ov_before["recent_signups"] == 3
+        assert ov_before["top_routes"] == [
+            {"origin": "Plaksha", "destination": "Chandigarh Airport", "count": 1}
+        ]
 
         resolved = client.post(
             f"/admin/reports/{rid}/resolve",
@@ -358,9 +396,10 @@ def test_reports_announcements_overview_and_audit_logs(client, monkeypatch):
         assert len(page1["items"]) == 2
         assert page1["items"][0]["action"] == "announcement.create"
 
-        logs_p2 = client.get("/admin/audit-logs?page=2&limit=2", headers=admin_h).json()
+        logs_p2 = client.get("/admin/audit-logs?offset=2&limit=2", headers=admin_h).json()
         assert logs_p2["offset"] == 2
         assert len(logs_p2["items"]) == 1
         assert logs_p2["items"][0]["action"] == "report.resolved"
+        assert logs_p2["items"][0]["admin"]["email"] == "admin@plaksha.edu.in"
     finally:
         get_settings.cache_clear()

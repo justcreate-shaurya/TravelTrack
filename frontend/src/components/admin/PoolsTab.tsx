@@ -108,8 +108,8 @@ export function PoolsTab() {
   }, [load]);
 
   const openEdit = (pool: AdminPool) => {
-    setOriginName(pool.origin_name);
-    setDestName(pool.dest_name);
+    setOriginName(pool.origin.name);
+    setDestName(pool.destination.name);
     setMeetingPoint(pool.meeting_point);
     setWindowStart(toIstInput(pool.window_start));
     setWindowEnd(toIstInput(pool.window_end));
@@ -251,7 +251,7 @@ export function PoolsTab() {
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="text-lg font-semibold">
-                      {p.origin_name} → {p.dest_name}
+                      {p.origin.name} → {p.destination.name}
                     </h3>
                     <Badge tone={statusTone(p.status)} size="sm">
                       {p.status}

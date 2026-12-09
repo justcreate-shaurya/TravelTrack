@@ -128,6 +128,8 @@ class AdminUserDetailOut(AdminUserOut):
     pools_created: int = 0
     pools_joined: int = 0
     reports_against: int = 0
+    active_pools_count: int = 0
+    past_rides_count: int = 0
 
 
 class AuthOut(BaseModel):
@@ -460,12 +462,24 @@ class AdminPoolUpdateIn(BaseModel):
     status: PoolStatus | None = None
     max_seats: int | None = Field(default=None, ge=2, le=7)
     vehicle: Vehicle | None = None
+    origin_name: str | None = Field(default=None, min_length=2, max_length=80)
+    dest_name: str | None = Field(default=None, min_length=2, max_length=80)
+    window_start: datetime | None = None
+    window_end: datetime | None = None
     meeting_point: str | None = Field(default=None, max_length=80)
     custom_route_note: str | None = Field(default=None, max_length=140)
     whatsapp_group_url: str | None = None
     total_fare: int | None = Field(default=None, ge=20, le=20000)
     booked_via: BookedVia | None = None
     reason: str | None = None
+
+    @field_validator("origin_name", "dest_name", mode="before")
+    @classmethod
+    def _place_name(cls, v):
+        if isinstance(v, str):
+            v = " ".join(v.split())
+            return v or None
+        return v
 
     @field_validator("whatsapp_group_url")
     @classmethod
@@ -476,6 +490,15 @@ class AdminPoolUpdateIn(BaseModel):
     @classmethod
     def _meet(cls, v: str | None) -> str | None:
         return clean_meeting_point(v)
+
+    @model_validator(mode="after")
+    def _check_window(self):
+        if self.window_start is not None and self.window_end is not None:
+            s = self.window_start if self.window_start.tzinfo else self.window_start.replace(tzinfo=timezone.utc)
+            e = self.window_end if self.window_end.tzinfo else self.window_end.replace(tzinfo=timezone.utc)
+            if e <= s:
+                raise ValueError("Window end must be after window start")
+        return self
 
 
 class AdminReasonIn(BaseModel):
@@ -518,13 +541,19 @@ class ReportOut(BaseModel):
     resolved_by: uuid.UUID | None
     created_at: datetime
     resolved_at: datetime | None
-    reporter: PublicUser | None = None
-    reported_user: PublicUser | None = None
+    reporter: AdminUserSummary | None = None
+    reported_user: AdminUserSummary | None = None
 
 
 class ReportResolveIn(BaseModel):
     status: Literal["resolved", "dismissed"]
     admin_notes: str | None = None
+
+
+class TopRouteOut(BaseModel):
+    origin: str
+    destination: str
+    count: int
 
 
 class AdminOverviewOut(BaseModel):
@@ -537,6 +566,11 @@ class AdminOverviewOut(BaseModel):
     departed_pools: int
     open_reports: int
     total_announcements: int
+    seats_taken: int
+    total_seats: int
+    seat_fill_rate: float
+    top_routes: list[TopRouteOut]
+    recent_signups: int
 
 
 class AnnouncementIn(BaseModel):
@@ -555,7 +589,7 @@ class AnnouncementOut(BaseModel):
     title: str
     body: str
     created_at: datetime
-    admin: PublicUser | None = None
+    admin: AdminUserSummary | None = None
 
 
 class AuditLogOut(BaseModel):
@@ -568,7 +602,7 @@ class AuditLogOut(BaseModel):
     reason: str | None
     metadata: dict[str, Any] = Field(default_factory=dict, validation_alias="meta")
     created_at: datetime
-    admin: PublicUser | None = None
+    admin: AdminUserSummary | None = None
 
 
 class AuditLogPageOut(BaseModel):

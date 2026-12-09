@@ -30,6 +30,7 @@ from ..schemas import (
     Place,
     ReportOut,
     ReportResolveIn,
+    TopRouteOut,
 )
 from ..services import (
     bookable_at,
@@ -127,6 +128,28 @@ def _serialize_user(db: Session, user: User) -> AdminUserDetailOut:
     reports_against = (
         db.scalar(select(func.count(UserReport.id)).where(UserReport.reported_user_id == user.id)) or 0
     )
+    active_pools_count = (
+        db.scalar(
+            select(func.count(PoolMember.pool_id))
+            .join(Pool, Pool.id == PoolMember.pool_id)
+            .where(
+                PoolMember.user_id == user.id,
+                Pool.status.in_([PoolStatus.open, PoolStatus.full, PoolStatus.booked]),
+            )
+        )
+        or 0
+    )
+    past_rides_count = (
+        db.scalar(
+            select(func.count(PoolMember.pool_id))
+            .join(Pool, Pool.id == PoolMember.pool_id)
+            .where(
+                PoolMember.user_id == user.id,
+                Pool.status == PoolStatus.departed,
+            )
+        )
+        or 0
+    )
     return AdminUserDetailOut(
         id=user.id,
         name=user.name,
@@ -146,6 +169,8 @@ def _serialize_user(db: Session, user: User) -> AdminUserDetailOut:
         pools_created=pools_created,
         pools_joined=pools_joined,
         reports_against=reports_against,
+        active_pools_count=active_pools_count,
+        past_rides_count=past_rides_count,
     )
 
 
@@ -166,6 +191,29 @@ def overview(admin: User = Depends(require_admin), db: Session = Depends(get_db)
     departed_pools = db.scalar(select(func.count(Pool.id)).where(Pool.status == PoolStatus.departed)) or 0
     open_reports = db.scalar(select(func.count(UserReport.id)).where(UserReport.status == "open")) or 0
     total_announcements = db.scalar(select(func.count(Announcement.id))) or 0
+
+    active_pool_rows = list(
+        db.scalars(
+            select(Pool).where(Pool.status.in_([PoolStatus.open, PoolStatus.full, PoolStatus.booked]))
+        )
+    )
+    total_seats = sum(p.max_seats for p in active_pool_rows)
+    seats_taken_total = sum(seats_taken(p) for p in active_pool_rows)
+    seat_fill_rate = round(seats_taken_total / total_seats, 4) if total_seats > 0 else 0.0
+
+    cutoff = utcnow() - timedelta(days=7)
+    recent_signups = db.scalar(select(func.count(User.id)).where(User.created_at >= cutoff)) or 0
+    top_route_rows = db.execute(
+        select(Pool.origin_name, Pool.dest_name, func.count(Pool.id).label("cnt"))
+        .where(Pool.created_at >= cutoff)
+        .group_by(Pool.origin_name, Pool.dest_name)
+        .order_by(func.count(Pool.id).desc())
+        .limit(5)
+    ).all()
+    top_routes = [
+        TopRouteOut(origin=row[0], destination=row[1], count=row[2]) for row in top_route_rows
+    ]
+
     return AdminOverviewOut(
         total_users=total_users,
         banned_users=banned_users,
@@ -176,6 +224,11 @@ def overview(admin: User = Depends(require_admin), db: Session = Depends(get_db)
         departed_pools=departed_pools,
         open_reports=open_reports,
         total_announcements=total_announcements,
+        seats_taken=seats_taken_total,
+        total_seats=total_seats,
+        seat_fill_rate=seat_fill_rate,
+        top_routes=top_routes,
+        recent_signups=recent_signups,
     )
 
 
@@ -233,6 +286,25 @@ def update_pool(
     if new_max_seats > max_allowed:
         fail(400, "TOO_MANY_SEATS", f"Max seats for {new_vehicle.value} is {max_allowed}")
 
+    if body.origin_name is not None:
+        pool.origin_name = body.origin_name
+    if body.dest_name is not None:
+        pool.dest_name = body.dest_name
+    if body.window_start is not None or body.window_end is not None:
+        new_start = (
+            (body.window_start if body.window_start.tzinfo else body.window_start.replace(tzinfo=timezone.utc))
+            if body.window_start is not None
+            else pool.window_start
+        )
+        new_end = (
+            (body.window_end if body.window_end.tzinfo else body.window_end.replace(tzinfo=timezone.utc))
+            if body.window_end is not None
+            else pool.window_end
+        )
+        if new_end <= new_start:
+            fail(400, "INVALID_WINDOW", "Window end must be after window start")
+        pool.window_start = new_start
+        pool.window_end = new_end
     pool.vehicle = new_vehicle
     pool.max_seats = new_max_seats
     if "meeting_point" in fields:
@@ -598,19 +670,19 @@ def create_announcement(
 def list_audit_logs(
     page: int = 1,
     limit: int = 25,
+    offset: int | None = None,
     admin: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
-    page = max(1, page)
     limit = max(1, min(limit, 100))
-    offset = (page - 1) * limit
+    resolved_offset = max(0, offset) if offset is not None else (max(1, page) - 1) * limit
     total = db.scalar(select(func.count(AdminAuditLog.id))) or 0
     items = list(
         db.scalars(
             select(AdminAuditLog)
             .order_by(AdminAuditLog.created_at.desc())
-            .offset(offset)
+            .offset(resolved_offset)
             .limit(limit)
         )
     )
-    return AuditLogPageOut(items=items, total=total, limit=limit, offset=offset)
+    return AuditLogPageOut(items=items, total=total, limit=limit, offset=resolved_offset)
