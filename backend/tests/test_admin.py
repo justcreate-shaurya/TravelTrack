@@ -68,3 +68,4 @@ def test_admin_ban_and_unban_flow(client, monkeypatch):
         assert client.get("/me", headers=user_h).status_code == 200
     finally:
         get_settings.cache_clear()
+

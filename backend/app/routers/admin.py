@@ -40,3 +40,4 @@ def unban_user(user_id: uuid.UUID, admin: User = Depends(require_admin), db: Ses
     db.commit()
     db.refresh(target)
     return target
+
