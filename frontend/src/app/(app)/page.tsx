@@ -1,6 +1,6 @@
 "use client";
 
-import { CarTaxiFront, CloudOff, LocateFixed, Plus, RotateCw, SearchX } from "lucide-react";
+import { CarTaxiFront, CloudOff, LocateFixed, Megaphone, Plus, RotateCw, SearchX, X } from "lucide-react";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { JoinSheet } from "@/components/home/JoinSheet";
@@ -9,6 +9,7 @@ import { RideCard } from "@/components/home/RideCard";
 import {
   Avatar,
   Button,
+  Card,
   DateStrip,
   EmptyState,
   IconButton,
@@ -20,6 +21,7 @@ import {
   StaggerItem,
 } from "@/components/ui";
 import { AppShell, PageHeader } from "@/components/ui/AppShell";
+import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { deviceFixToPlace, formatDistance, shortPlaceName } from "@/lib/geo";
 import { haptic } from "@/lib/haptics";
@@ -27,7 +29,7 @@ import { firstName } from "@/lib/names";
 import { filterPools, nearbyPools } from "@/lib/pools";
 import { useMatchRadiusKm, useStore, type DirectionFilter } from "@/lib/store";
 import { dayLabel, hhmm } from "@/lib/time";
-import type { Pool } from "@/lib/types";
+import type { Announcement, Pool } from "@/lib/types";
 import { useGeolocation } from "@/lib/useGeolocation";
 import { useNow } from "@/lib/useNow";
 
@@ -51,6 +53,8 @@ export default function HomePage() {
 
   const [joinId, setJoinId] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
+  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
+  const [dismissedAnnouncements, setDismissedAnnouncements] = useState<ReadonlySet<string>>(() => new Set());
 
   // With nothing loaded yet a failure shows the retry state below; a failed refresh of a board
   // that is already on screen only needs a toast.
@@ -62,6 +66,10 @@ export default function HomePage() {
 
   useEffect(() => {
     load();
+    api
+      .announcements()
+      .then(setAnnouncements)
+      .catch(() => {});
   }, [load]);
 
   // Rides whose window is over drop off the board (they stay under My rides).
@@ -148,6 +156,33 @@ export default function HomePage() {
     >
       <div className="space-y-4 pb-6 pt-3 lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-x-10 lg:space-y-0 lg:pt-6">
         <div className="space-y-4 lg:col-start-1 lg:row-start-1">
+        {announcements
+          .filter((a) => !dismissedAnnouncements.has(a.id))
+          .map((a) => (
+            <Card key={a.id} tone="dark" pad="sm" className="flex items-start gap-3">
+              <span className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent/20 text-accent">
+                <Megaphone size={18} strokeWidth={1.75} aria-hidden />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold leading-snug text-ondark">{a.title}</p>
+                <p className="mt-0.5 text-label text-ondark2">{a.body}</p>
+              </div>
+              <IconButton
+                label="Dismiss announcement"
+                variant="onDark"
+                size="sm"
+                onClick={() =>
+                  setDismissedAnnouncements((prev) => {
+                    const next = new Set(prev);
+                    next.add(a.id);
+                    return next;
+                  })
+                }
+              >
+                <X size={16} strokeWidth={1.75} aria-hidden />
+              </IconButton>
+            </Card>
+          ))}
         <SegmentedTabs<DirectionFilter>
           label="Direction"
           value={filters.direction}

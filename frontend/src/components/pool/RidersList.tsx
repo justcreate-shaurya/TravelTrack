@@ -1,16 +1,63 @@
 "use client";
 
-import { Check, MessageCircle } from "lucide-react";
+import { Check, Flag, MessageCircle } from "lucide-react";
+import { useState } from "react";
 
-import { Avatar, Badge, Card, Stagger, StaggerItem } from "@/components/ui";
-import type { PoolDetail } from "@/lib/types";
+import {
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  Field,
+  IconButton,
+  Pill,
+  Sheet,
+  Stagger,
+  StaggerItem,
+  Textarea,
+} from "@/components/ui";
+import { api, errorMessage } from "@/lib/api";
+import { useStore } from "@/lib/store";
+import type { PoolDetail, PublicUser } from "@/lib/types";
 
 import { firstName, seatWord } from "./util";
 
-/** Everyone in the ride: seats held, booker / paid badges, and a WhatsApp link for fellow riders. */
+const REPORT_CATEGORIES = ["No-show", "Unpaid fare", "Unsafe behavior", "Harassment", "Other"] as const;
+
 export function RidersList({ pool, meId }: { pool: PoolDetail; meId: string }) {
+  const showToast = useStore((s) => s.showToast);
+  const [target, setTarget] = useState<PublicUser | null>(null);
+  const [category, setCategory] = useState<string>(REPORT_CATEGORIES[0]);
+  const [details, setDetails] = useState("");
+  const [busy, setBusy] = useState(false);
+
   const contactFor = (uid: string) => pool.member_contacts?.find((c) => c.user_id === uid)?.wa_link ?? null;
   const booked = pool.status === "booked";
+
+  const openReport = (user: PublicUser) => {
+    setTarget(user);
+    setCategory(REPORT_CATEGORIES[0]);
+    setDetails("");
+  };
+
+  const submitReport = async () => {
+    if (!target || !details.trim()) return;
+    setBusy(true);
+    try {
+      await api.createReport({
+        reported_user_id: target.id,
+        pool_id: pool.id,
+        category,
+        details: details.trim(),
+      });
+      setTarget(null);
+      showToast("Report submitted", "success");
+    } catch (err) {
+      showToast(errorMessage(err, "Couldn't submit report"), "error");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <section aria-labelledby="riders-heading">
@@ -40,7 +87,7 @@ export function RidersList({ pool, meId }: { pool: PoolDetail; meId: string }) {
                   </p>
                   <p className="tnum truncate text-label text-ink3">{facts}</p>
                 </div>
-                <div className="flex shrink-0 items-center gap-2">
+                <div className="flex shrink-0 items-center gap-1.5">
                   {m.is_booker ? (
                     <Badge tone="dark" size="sm">
                       Booker
@@ -64,12 +111,56 @@ export function RidersList({ pool, meId }: { pool: PoolDetail; meId: string }) {
                       <MessageCircle size={20} strokeWidth={1.75} aria-hidden />
                     </a>
                   )}
+                  {!isMe && (
+                    <IconButton
+                      label={`Report ${firstName(m.user.name)}`}
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => openReport(m.user)}
+                    >
+                      <Flag size={18} strokeWidth={1.75} className="text-ink3" aria-hidden />
+                    </IconButton>
+                  )}
                 </div>
               </StaggerItem>
             );
           })}
         </Stagger>
       </Card>
+
+      <Sheet
+        open={target !== null}
+        onClose={() => !busy && setTarget(null)}
+        dismissible={!busy}
+        title={target ? `Report ${firstName(target.name)}` : "Report rider"}
+        description="Your report goes to the campus admin team."
+        footer={
+          <Button full size="lg" variant="danger" loading={busy} disabled={!details.trim()} onClick={submitReport}>
+            Submit report
+          </Button>
+        }
+      >
+        <div className="space-y-4 text-ink">
+          <div>
+            <p className="label mb-2">Reason</p>
+            <div className="flex flex-wrap gap-2">
+              {REPORT_CATEGORIES.map((cat) => (
+                <Pill key={cat} size="sm" selected={category === cat} onClick={() => setCategory(cat)}>
+                  {cat}
+                </Pill>
+              ))}
+            </div>
+          </div>
+          <Field label="Details" hint="Share what happened so admins can review it.">
+            <Textarea
+              value={details}
+              onChange={(e) => setDetails(e.target.value)}
+              placeholder="Describe the issue..."
+              rows={3}
+            />
+          </Field>
+        </div>
+      </Sheet>
     </section>
   );
 }
