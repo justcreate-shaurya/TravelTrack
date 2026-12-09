@@ -8,10 +8,10 @@ import { useEffect, useRef, useState } from "react";
 import { Button, EmptyState, PageTransition, RouteLine, SuccessCheck } from "@/components/ui";
 import { ROUTES } from "@/components/ui/AppShell";
 import { api, ApiError } from "@/lib/api";
-import { completeMicrosoftLogin, MsLoginError } from "@/lib/msauth";
+import { completeGoogleLogin, OAuthError } from "@/lib/oauth";
 import { useStore } from "@/lib/store";
 
-export default function MicrosoftCallback() {
+export default function OAuthCallback() {
   const router = useRouter();
   const setAuth = useStore((s) => s.setAuth);
   const [error, setError] = useState<string | null>(null);
@@ -23,13 +23,13 @@ export default function MicrosoftCallback() {
     ran.current = true;
     (async () => {
       try {
-        const { idToken, nonce, next } = await completeMicrosoftLogin();
-        const res = await api.microsoftLogin(idToken, nonce);
+        const { code, codeVerifier, redirectUri, nonce, next } = completeGoogleLogin();
+        const res = await api.googleLogin(code, codeVerifier, redirectUri, nonce);
         setAuth(res.token, res.user);
         setDone(true);
         router.replace(res.user.onboarded ? next : ROUTES.onboarding);
       } catch (e) {
-        setError(e instanceof MsLoginError || e instanceof ApiError ? e.message : "Sign-in failed");
+        setError(e instanceof OAuthError || e instanceof ApiError ? e.message : "Sign-in failed");
       }
     })();
   }, [router, setAuth]);
@@ -69,7 +69,7 @@ export default function MicrosoftCallback() {
             >
               {done ? "You're in" : "Signing you in"}
             </motion.p>
-            <p className="mt-1 text-sm text-ondark2">{done ? "Taking you to your rides." : "Checking your Plaksha account with Microsoft."}</p>
+            <p className="mt-1 text-sm text-ondark2">{done ? "Taking you to your rides." : "Checking your Plaksha account with Google."}</p>
           </div>
         )}
         </div>

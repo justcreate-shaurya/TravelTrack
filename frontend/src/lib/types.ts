@@ -164,8 +164,7 @@ export interface Settlement {
 }
 
 export interface Meta {
-  ms_client_id: string;
-  ms_tenant: string;
+  google_client_id: string;
   dev_login: boolean;
   otp_enabled: boolean;
   allowed_domain: string;

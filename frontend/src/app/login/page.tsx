@@ -8,7 +8,7 @@ import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from
 import { AvatarStack, Badge, Button, Card, FadeIn, Field, Input, PageTransition, SeatDots, SPRING_POP } from "@/components/ui";
 import { ROUTES } from "@/components/ui/AppShell";
 import { api, errorMessage } from "@/lib/api";
-import { startMicrosoftLogin } from "@/lib/msauth";
+import { startGoogleLogin } from "@/lib/oauth";
 import { useStore } from "@/lib/store";
 import type { Meta } from "@/lib/types";
 
@@ -30,7 +30,7 @@ export default function LoginPage() {
   const [otpCode, setOtpCode] = useState("");
   const [otpStep, setOtpStep] = useState<"email" | "code">("email");
   const [otpNotice, setOtpNotice] = useState<string | null>(null);
-  const [busy, setBusy] = useState<"microsoft" | "dev" | "otp-request" | "otp-verify" | "otp-resend" | null>(null);
+  const [busy, setBusy] = useState<"google" | "dev" | "otp-request" | "otp-verify" | "otp-resend" | null>(null);
 
   useEffect(() => {
     if (token) router.replace(nextPath());
@@ -50,20 +50,19 @@ export default function LoginPage() {
 
   useEffect(loadMeta, [loadMeta]);
 
-  const microsoft = async () => {
+  const google = async () => {
     if (!meta) return;
-    setBusy("microsoft");
+    setBusy("google");
     setError(null);
     try {
-      await startMicrosoftLogin({
-        clientId: meta.ms_client_id,
-        tenant: meta.ms_tenant,
+      await startGoogleLogin({
+        clientId: meta.google_client_id,
         domainHint: meta.allowed_domain,
         next: nextPath(),
       });
     } catch {
       setBusy(null);
-      setError("Couldn't start Microsoft sign-in");
+      setError("Couldn't start Google sign-in");
     }
   };
 
@@ -132,16 +131,16 @@ export default function LoginPage() {
 
   const domain = meta?.allowed_domain ?? "plaksha.edu.in";
   const helperText = meta?.otp_enabled
-    ? meta.ms_client_id
+    ? meta.google_client_id
       ? domain
         ? `Use your @${domain} account.`
-        : "Sign in with an email code or your Microsoft account."
+        : "Sign in with an email code or your Google account."
       : domain
         ? `Use your @${domain} email address.`
         : "Enter your email address to receive a 6-digit login code."
     : domain
-      ? `Use your @${domain} Office 365 account.`
-      : "Sign in with your Microsoft account.";
+      ? `Use your @${domain} Google account.`
+      : "Sign in with your Google account.";
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-phone flex-col bg-canvas lg:max-w-none text-ink">
@@ -297,23 +296,23 @@ export default function LoginPage() {
             </Card>
           )}
 
-          {meta?.ms_client_id ? (
+          {meta?.google_client_id ? (
             <Button
               variant="dark"
               size="lg"
               full
-              loading={busy === "microsoft"}
+              loading={busy === "google"}
               disabled={busy !== null}
-              icon={<MicrosoftLogo />}
-              onClick={microsoft}
+              icon={<GoogleLogo />}
+              onClick={google}
             >
-              Sign in with Microsoft
+              Continue with Google
             </Button>
           ) : meta && !meta.otp_enabled && !meta.dev_login ? (
-            <p className="rounded-input bg-soft px-4 py-3 text-sm text-ink2">Microsoft sign-in isn&apos;t set up on the server yet.</p>
+            <p className="rounded-input bg-soft px-4 py-3 text-sm text-ink2">Google sign-in isn&apos;t set up on the server yet.</p>
           ) : !meta && !offline ? (
             <Button variant="dark" size="lg" full loading disabled aria-label="Loading sign-in">
-              Sign in with Microsoft
+              Continue with Google
             </Button>
           ) : null}
 
@@ -353,14 +352,25 @@ export default function LoginPage() {
   );
 }
 
-/** The Microsoft mark keeps its brand colours (the one place a screen holds literal colours). */
-function MicrosoftLogo() {
+function GoogleLogo() {
   return (
-    <svg viewBox="0 0 21 21" className="h-[18px] w-[18px] shrink-0" aria-hidden>
-      <rect x="1" y="1" width="9" height="9" fill="#F25022" />
-      <rect x="11" y="1" width="9" height="9" fill="#7FBA00" />
-      <rect x="1" y="11" width="9" height="9" fill="#00A4EF" />
-      <rect x="11" y="11" width="9" height="9" fill="#FFB900" />
+    <svg viewBox="0 0 24 24" className="h-[18px] w-[18px] shrink-0" aria-hidden>
+      <path
+        fill="#4285F4"
+        d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+      />
     </svg>
   );
 }
