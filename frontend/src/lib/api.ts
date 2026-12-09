@@ -1,5 +1,10 @@
 import type {
-  AdminUser,
+  AdminOverview,
+  AdminPool,
+  AdminPoolUpdate,
+  AdminUserDetail,
+  Announcement,
+  AuditLogPage,
   AuthResponse,
   BookedVia,
   Match,
@@ -12,7 +17,9 @@ import type {
   PoolDetail,
   PoolUpdate,
   Preset,
+  ReportStatus,
   Settlement,
+  UserReport,
 } from "./types";
 
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
@@ -87,10 +94,44 @@ export const api = {
   updateMe: (body: Partial<Pick<Me, "name" | "phone" | "batch" | "upi_id">>) =>
     request<Me>("/me", { method: "PATCH", json: body }),
 
-  // Admin
-  adminUsers: () => request<AdminUser[]>("/admin/users"),
-  banUser: (userId: string) => request<AdminUser>(`/admin/users/${userId}/ban`, { method: "POST" }),
-  unbanUser: (userId: string) => request<AdminUser>(`/admin/users/${userId}/unban`, { method: "POST" }),
+  adminOverview: () => request<AdminOverview>("/admin/overview"),
+  adminPools: (params: { q?: string; status?: string; date?: string } = {}) => {
+    const qs = new URLSearchParams();
+    if (params.q) qs.set("q", params.q);
+    if (params.status) qs.set("status", params.status);
+    if (params.date) qs.set("date", params.date);
+    const query = qs.toString();
+    return request<AdminPool[]>(`/admin/pools${query ? `?${query}` : ""}`);
+  },
+  adminUpdatePool: (id: string, body: AdminPoolUpdate) =>
+    request<AdminPool>(`/admin/pools/${id}`, { method: "PATCH", json: body }),
+  adminCancelPool: (id: string, reason?: string) =>
+    request<AdminPool | void>(`/admin/pools/${id}/cancel`, { method: "POST", json: reason ? { reason } : {} }),
+  adminKickMember: (id: string, userId: string, reason?: string) =>
+    request<AdminPool | void>(`/admin/pools/${id}/kick/${userId}`, { method: "POST", json: reason ? { reason } : {} }),
+  adminTransferPool: (id: string, new_creator_id: string, reason?: string) =>
+    request<AdminPool>(`/admin/pools/${id}/transfer`, { method: "POST", json: { new_creator_id, ...(reason ? { reason } : {}) } }),
+  adminUsers: (q = "") => request<AdminUserDetail[]>(`/admin/users${q ? `?q=${encodeURIComponent(q)}` : ""}`),
+  adminUser: (id: string) => request<AdminUserDetail>(`/admin/users/${id}`),
+  banUser: (userId: string, body: { permanent?: boolean; banned_until?: string | null; reason?: string | null } = {}) =>
+    request<AdminUserDetail>(`/admin/users/${userId}/ban`, { method: "POST", json: body }),
+  unbanUser: (userId: string, body: { reason?: string | null } = {}) =>
+    request<AdminUserDetail>(`/admin/users/${userId}/unban`, { method: "POST", json: body }),
+  warnUser: (userId: string, body: { reason: string; send_email?: boolean }) =>
+    request<AdminUserDetail>(`/admin/users/${userId}/warn`, { method: "POST", json: body }),
+  forceLogoutUser: (userId: string, body: { reason?: string | null } = {}) =>
+    request<void>(`/admin/users/${userId}/force-logout`, { method: "POST", json: body }),
+  adminReports: (status?: ReportStatus | "") =>
+    request<UserReport[]>(`/admin/reports${status ? `?status=${encodeURIComponent(status)}` : ""}`),
+  resolveReport: (id: string, body: { status: "resolved" | "dismissed"; admin_notes?: string | null }) =>
+    request<UserReport>(`/admin/reports/${id}/resolve`, { method: "POST", json: body }),
+  adminAuditLogs: (page = 1, limit = 25) =>
+    request<AuditLogPage>(`/admin/audit-logs?page=${page}&limit=${limit}`),
+  createAnnouncement: (body: { title: string; body: string; pool_id?: string | null; send_push?: boolean; send_email?: boolean }) =>
+    request<Announcement>("/admin/announcements", { method: "POST", json: body }),
+  createReport: (body: { reported_user_id: string; pool_id?: string | null; category: string; details: string }) =>
+    request<UserReport>("/reports", { method: "POST", json: body }),
+  announcements: () => request<Announcement[]>("/announcements"),
 
   // Places
   presets: () => request<Preset[]>("/places/presets"),

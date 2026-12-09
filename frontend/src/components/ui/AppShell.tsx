@@ -1,6 +1,6 @@
 "use client";
 
-import { CarTaxiFront, House, Plus, Ticket, UserRound, type LucideIcon } from "lucide-react";
+import { CarTaxiFront, House, Plus, Shield, Ticket, UserRound, type LucideIcon } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -161,6 +161,22 @@ export function Sidebar() {
             </Link>
           );
         })}
+        {me?.is_admin && (
+          <Link
+            href={ROUTES.admin}
+            aria-current={path.startsWith(ROUTES.admin) ? "page" : undefined}
+            className={cn(
+              "relative flex h-12 items-center gap-3 rounded-full px-4 text-[15px] font-medium transition-colors duration-200",
+              path.startsWith(ROUTES.admin) ? "text-ink" : "text-ink2 hover:text-ink",
+            )}
+          >
+            {path.startsWith(ROUTES.admin) && (
+              <motion.span layoutId="side-pill" transition={SPRING} className="absolute inset-0 rounded-full bg-soft" />
+            )}
+            <Shield size={20} strokeWidth={path.startsWith(ROUTES.admin) ? 2.1 : 1.75} className="relative" aria-hidden />
+            <span className="relative">Admin</span>
+          </Link>
+        )}
       </nav>
 
       <div className="flex-1" />
