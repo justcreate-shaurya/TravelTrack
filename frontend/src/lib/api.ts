@@ -76,8 +76,8 @@ async function request<T>(path: string, init: RequestInit & { json?: unknown } =
 
 export const api = {
   meta: () => request<Meta>("/meta"),
-  microsoftLogin: (id_token: string, nonce: string) =>
-    request<AuthResponse>("/auth/microsoft", { method: "POST", json: { id_token, nonce } }),
+  googleLogin: (code: string, code_verifier: string, redirect_uri: string, nonce: string) =>
+    request<AuthResponse>("/auth/google", { method: "POST", json: { code, code_verifier, redirect_uri, nonce } }),
   devLogin: (email: string) => request<AuthResponse>("/auth/dev", { method: "POST", json: { email } }),
   requestOtp: (email: string) =>
     request<{ ok: boolean; expires_in_seconds: number }>("/auth/otp/request", { method: "POST", json: { email } }),
