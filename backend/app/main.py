@@ -10,6 +10,7 @@ from .config import get_settings
 from .db import Base, SessionLocal, engine, retire_outdated_tables
 from .models import User
 from .realtime import broadcaster
+from .routers import auth, places, pools, users
 from .routers import admin, auth, places, pools, users
 from .scheduler import start_scheduler
 
