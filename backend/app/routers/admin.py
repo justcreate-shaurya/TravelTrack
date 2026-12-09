@@ -448,7 +448,80 @@ def list_users(
         stmt = stmt.where(
             or_(User.name.ilike(like), User.email.ilike(like), User.phone.ilike(like))
         )
-    return [_serialize_user(db, u) for u in db.scalars(stmt)]
+    users = list(db.scalars(stmt))
+    if not users:
+        return []
+    user_ids = [u.id for u in users]
+
+    created_map = dict(
+        db.execute(
+            select(Pool.creator_id, func.count(Pool.id))
+            .where(Pool.creator_id.in_(user_ids))
+            .group_by(Pool.creator_id)
+        ).all()
+    )
+    joined_map = dict(
+        db.execute(
+            select(PoolMember.user_id, func.count(PoolMember.pool_id))
+            .where(PoolMember.user_id.in_(user_ids))
+            .group_by(PoolMember.user_id)
+        ).all()
+    )
+    reports_map = dict(
+        db.execute(
+            select(UserReport.reported_user_id, func.count(UserReport.id))
+            .where(UserReport.reported_user_id.in_(user_ids))
+            .group_by(UserReport.reported_user_id)
+        ).all()
+    )
+    active_map = dict(
+        db.execute(
+            select(PoolMember.user_id, func.count(PoolMember.pool_id))
+            .join(Pool, Pool.id == PoolMember.pool_id)
+            .where(
+                PoolMember.user_id.in_(user_ids),
+                Pool.status.in_([PoolStatus.open, PoolStatus.full, PoolStatus.booked]),
+            )
+            .group_by(PoolMember.user_id)
+        ).all()
+    )
+    past_map = dict(
+        db.execute(
+            select(PoolMember.user_id, func.count(PoolMember.pool_id))
+            .join(Pool, Pool.id == PoolMember.pool_id)
+            .where(
+                PoolMember.user_id.in_(user_ids),
+                Pool.status == PoolStatus.departed,
+            )
+            .group_by(PoolMember.user_id)
+        ).all()
+    )
+
+    out: list[AdminUserDetailOut] = []
+    for u in users:
+        resolve_ban_state(u, db)
+        out.append(
+            AdminUserDetailOut(
+                id=u.id,
+                name=u.name,
+                email=u.email,
+                phone=u.phone,
+                is_banned=u.is_banned,
+                banned_until=u.banned_until,
+                ban_reason=u.ban_reason,
+                warnings_count=u.warnings_count,
+                created_at=u.created_at,
+                batch=u.batch,
+                upi_id=u.upi_id,
+                token_version=u.token_version,
+                pools_created=created_map.get(u.id, 0),
+                pools_joined=joined_map.get(u.id, 0),
+                reports_against=reports_map.get(u.id, 0),
+                active_pools_count=active_map.get(u.id, 0),
+                past_rides_count=past_map.get(u.id, 0),
+            )
+        )
+    return out
 
 
 @router.get("/users/{user_id}", response_model=AdminUserDetailOut)
