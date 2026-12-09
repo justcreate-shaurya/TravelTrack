@@ -151,19 +151,8 @@ def _send_via_smtp(
         fail(502, "EMAIL_SEND_FAILED", "Couldn't send the login code email, try again")
 
 
-def send_otp_email(to_email: str, code: str, ttl_minutes: int) -> None:
-    """Send a 6-digit login code via Resend API or SMTP STARTTLS."""
+def send_email(to_email: str, subject: str, text_body: str, html_body: str) -> None:
     s = get_settings()
-    subject = f"{code} is your TravelTrack login code"
-    text_body = (
-        f"Your TravelTrack login code is: {code}\n\n"
-        f"It expires in {ttl_minutes} minutes. If you didn't request this, you can ignore this email."
-    )
-    html_body = (
-        f"<p>Your TravelTrack login code is:</p>"
-        f"<p style=\"font-size:24px;font-weight:700;letter-spacing:4px;margin:16px 0;\">{code}</p>"
-        f"<p>It expires in {ttl_minutes} minutes. If you didn't request this, you can ignore this email.</p>"
-    )
 
     if s.email_webhook_url.strip():
         _send_via_webhook(
@@ -204,3 +193,27 @@ def send_otp_email(to_email: str, code: str, ttl_minutes: int) -> None:
         return
 
     fail(503, "EMAIL_NOT_CONFIGURED", "Email login isn't configured on the server")
+
+
+def send_email_best_effort(to_email: str, subject: str, text_body: str, html_body: str) -> bool:
+    try:
+        send_email(to_email, subject, text_body, html_body)
+        return True
+    except Exception as exc:
+        log.warning("Best-effort email send failed to %s: %s", to_email, exc)
+        return False
+
+
+def send_otp_email(to_email: str, code: str, ttl_minutes: int) -> None:
+    """Send a 6-digit login code via Resend API or SMTP STARTTLS."""
+    subject = f"{code} is your TravelTrack login code"
+    text_body = (
+        f"Your TravelTrack login code is: {code}\n\n"
+        f"It expires in {ttl_minutes} minutes. If you didn't request this, you can ignore this email."
+    )
+    html_body = (
+        f"<p>Your TravelTrack login code is:</p>"
+        f"<p style=\"font-size:24px;font-weight:700;letter-spacing:4px;margin:16px 0;\">{code}</p>"
+        f"<p>It expires in {ttl_minutes} minutes. If you didn't request this, you can ignore this email.</p>"
+    )
+    send_email(to_email, subject, text_body, html_body)

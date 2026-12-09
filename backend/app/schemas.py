@@ -1,6 +1,6 @@
 import re
 import uuid
-from typing import Literal
+from typing import Any, Literal
 from datetime import datetime, timedelta, timezone
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -102,7 +102,32 @@ class AdminUserOut(BaseModel):
     email: str
     phone: str | None
     is_banned: bool
+    banned_until: datetime | None = None
+    ban_reason: str | None = None
+    warnings_count: int = 0
     created_at: datetime
+
+
+class AdminUserSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    name: str
+    email: str
+    phone: str | None = None
+    batch: str | None = None
+    upi_id: str | None = None
+
+
+class AdminUserDetailOut(AdminUserOut):
+    batch: str | None = None
+    upi_id: str | None = None
+    avatar_url: str | None = None
+    oauth_provider: str | None = None
+    token_version: int = 0
+    is_admin: bool = False
+    pools_created: int = 0
+    pools_joined: int = 0
+    reports_against: int = 0
 
 
 class AuthOut(BaseModel):
@@ -391,3 +416,163 @@ class MetaOut(BaseModel):
     match_grace_minutes: int
     match_radius_km: float
     booking_unlock_minutes: int
+
+
+class AdminPoolMemberOut(BaseModel):
+    user: AdminUserSummary
+    seats: int
+    is_booker: bool
+    has_paid: bool
+    joined_at: datetime
+
+
+class AdminPoolOut(BaseModel):
+    id: uuid.UUID
+    origin: Place
+    destination: Place
+    direction: Direction
+    distance_km: float
+    window_start: datetime
+    window_end: datetime
+    custom_route_note: str | None
+    meeting_point: str
+    max_seats: int
+    vehicle: Vehicle
+    vehicle_seats: int
+    status: PoolStatus
+    seats_taken: int
+    seats_open: int
+    total_fare: int | None
+    booked_via: BookedVia | None
+    booked_at: datetime | None = None
+    whatsapp_group_url: str | None = None
+    transit_mode: TransitMode
+    transit_code: str | None
+    transit_time: datetime | None
+    bookable_at: datetime
+    creator: AdminUserSummary
+    members: list[AdminPoolMemberOut]
+    settlement: SettlementOut | None = None
+    created_at: datetime
+
+
+class AdminPoolUpdateIn(BaseModel):
+    status: PoolStatus | None = None
+    max_seats: int | None = Field(default=None, ge=2, le=7)
+    vehicle: Vehicle | None = None
+    meeting_point: str | None = Field(default=None, max_length=80)
+    custom_route_note: str | None = Field(default=None, max_length=140)
+    whatsapp_group_url: str | None = None
+    total_fare: int | None = Field(default=None, ge=20, le=20000)
+    booked_via: BookedVia | None = None
+    reason: str | None = None
+
+    @field_validator("whatsapp_group_url")
+    @classmethod
+    def _wa(cls, v: str | None) -> str | None:
+        return check_wa_group_url(v)
+
+    @field_validator("meeting_point")
+    @classmethod
+    def _meet(cls, v: str | None) -> str | None:
+        return clean_meeting_point(v)
+
+
+class AdminReasonIn(BaseModel):
+    reason: str | None = None
+
+
+class AdminTransferIn(BaseModel):
+    new_creator_id: uuid.UUID
+    reason: str | None = None
+
+
+class AdminSuspendIn(BaseModel):
+    banned_until: datetime | None = None
+    permanent: bool = False
+    reason: str | None = None
+
+
+class AdminWarnIn(BaseModel):
+    reason: str = Field(min_length=1, max_length=1000)
+    send_email: bool = True
+
+
+class ReportCreateIn(BaseModel):
+    reported_user_id: uuid.UUID
+    pool_id: uuid.UUID | None = None
+    category: Literal["no_show", "unpaid_split", "inappropriate", "other"]
+    details: str = Field(min_length=1, max_length=2000)
+
+
+class ReportOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    reporter_id: uuid.UUID
+    reported_user_id: uuid.UUID
+    pool_id: uuid.UUID | None
+    category: Literal["no_show", "unpaid_split", "inappropriate", "other"]
+    details: str
+    status: Literal["open", "resolved", "dismissed"]
+    admin_notes: str | None
+    resolved_by: uuid.UUID | None
+    created_at: datetime
+    resolved_at: datetime | None
+    reporter: PublicUser | None = None
+    reported_user: PublicUser | None = None
+
+
+class ReportResolveIn(BaseModel):
+    status: Literal["resolved", "dismissed"]
+    admin_notes: str | None = None
+
+
+class AdminOverviewOut(BaseModel):
+    total_users: int
+    banned_users: int
+    active_pools: int
+    open_pools: int
+    full_pools: int
+    booked_pools: int
+    departed_pools: int
+    open_reports: int
+    total_announcements: int
+
+
+class AnnouncementIn(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
+    body: str = Field(min_length=1, max_length=5000)
+    pool_id: uuid.UUID | None = None
+    send_push: bool = True
+    send_email: bool = False
+
+
+class AnnouncementOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    admin_id: uuid.UUID | None
+    pool_id: uuid.UUID | None
+    title: str
+    body: str
+    created_at: datetime
+    admin: PublicUser | None = None
+
+
+class AuditLogOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True, populate_by_name=True)
+    id: uuid.UUID
+    admin_id: uuid.UUID | None
+    action: str
+    target_type: str
+    target_id: str
+    reason: str | None
+    metadata: dict[str, Any] = Field(default_factory=dict, validation_alias="meta")
+    created_at: datetime
+    admin: PublicUser | None = None
+
+
+class AuditLogPageOut(BaseModel):
+    items: list[AuditLogOut]
+    total: int
+    limit: int
+    offset: int

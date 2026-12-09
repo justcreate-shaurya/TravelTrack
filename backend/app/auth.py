@@ -94,6 +94,18 @@ def exchange_google_code_and_verify(
     }
 
 
+def resolve_ban_state(user: User, db: Session | None = None) -> bool:
+    now = datetime.now(timezone.utc)
+    if user.banned_until is not None and user.banned_until <= now:
+        user.is_banned = False
+        user.banned_until = None
+        user.ban_reason = None
+        if db is not None:
+            db.commit()
+        return False
+    return bool(user.is_banned or (user.banned_until is not None and user.banned_until > now))
+
+
 def issue_token(user: User) -> str:
     settings = get_settings()
     now = datetime.now(timezone.utc)
@@ -101,21 +113,27 @@ def issue_token(user: User) -> str:
         "sub": str(user.id),
         "email": user.email,
         "hd": settings.allowed_domain,
+        "tv": user.token_version,
         "iat": now,
         "exp": now + timedelta(hours=settings.jwt_ttl_hours),
     }
     return jwt.encode(payload, settings.jwt_secret, algorithm=ALGO)
 
 
-def decode_token(token: str) -> uuid.UUID:
+def _decode_claims(token: str) -> dict:
     settings = get_settings()
     try:
         claims = jwt.decode(token, settings.jwt_secret, algorithms=[ALGO])
         if claims.get("hd") != settings.allowed_domain or not is_campus_email(claims.get("email", "")):
             raise jwt.InvalidTokenError("domain")
-        return uuid.UUID(claims["sub"])
+        uuid.UUID(claims["sub"])
+        return claims
     except (jwt.PyJWTError, KeyError, ValueError):
         fail(401, "BAD_TOKEN", "Session expired, sign in again")
+
+
+def decode_token(token: str) -> uuid.UUID:
+    return uuid.UUID(_decode_claims(token)["sub"])
 
 
 def get_current_user(
@@ -124,10 +142,11 @@ def get_current_user(
 ) -> User:
     if creds is None:
         fail(401, "NO_TOKEN", "Sign in first")
-    user = db.get(User, decode_token(creds.credentials))
-    if user is None:
+    claims = _decode_claims(creds.credentials)
+    user = db.get(User, uuid.UUID(claims["sub"]))
+    if user is None or claims.get("tv", 0) != user.token_version:
         fail(401, "BAD_TOKEN", "Session expired, sign in again")
-    if user.is_banned:
+    if resolve_ban_state(user, db):
         fail(403, "USER_BANNED", "Your account has been suspended")
     return user
 

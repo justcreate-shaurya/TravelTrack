@@ -36,8 +36,16 @@ create table if not exists users (
   upi_id         varchar(120),
   avatar_url     text,
   is_banned      boolean not null default false,
+  banned_until   timestamptz,
+  ban_reason     text,
+  warnings_count int not null default 0,
+  token_version  int not null default 0,
   created_at     timestamptz not null default now()
 );
+alter table users add column if not exists banned_until timestamptz;
+alter table users add column if not exists ban_reason text;
+alter table users add column if not exists warnings_count int not null default 0;
+alter table users add column if not exists token_version int not null default 0;
 create index if not exists ix_users_phone on users (phone);
 create unique index if not exists ux_users_oauth_identity on users (oauth_provider, oauth_subject) where oauth_provider is not null and oauth_subject is not null;
 create unique index if not exists ux_users_email_normalized on users (lower(trim(email)));
@@ -109,6 +117,43 @@ create table if not exists email_otps (
   created_at  timestamptz not null default now()
 );
 create index if not exists ix_email_otps_email on email_otps (email);
+
+create table if not exists admin_audit_logs (
+  id          uuid primary key default gen_random_uuid(),
+  admin_id    uuid references users(id) on delete set null,
+  action      varchar(64) not null,
+  target_type varchar(32) not null,
+  target_id   varchar(64) not null,
+  reason      text,
+  metadata    jsonb not null default '{}'::jsonb,
+  created_at  timestamptz not null default now()
+);
+create index if not exists ix_admin_audit_logs_created_at on admin_audit_logs (created_at desc);
+create index if not exists ix_admin_audit_logs_target on admin_audit_logs (target_type, target_id);
+
+create table if not exists user_reports (
+  id               uuid primary key default gen_random_uuid(),
+  reporter_id      uuid not null references users(id) on delete cascade,
+  reported_user_id uuid not null references users(id) on delete cascade,
+  pool_id          uuid references pools(id) on delete set null,
+  category         varchar(32) not null check (category in ('no_show','unpaid_split','inappropriate','other')),
+  details          text not null,
+  status           varchar(32) not null default 'open' check (status in ('open','resolved','dismissed')),
+  admin_notes      text,
+  resolved_by      uuid references users(id) on delete set null,
+  created_at       timestamptz not null default now(),
+  resolved_at      timestamptz
+);
+create index if not exists ix_user_reports_status_created_at on user_reports (status, created_at desc);
+
+create table if not exists announcements (
+  id         uuid primary key default gen_random_uuid(),
+  admin_id   uuid references users(id) on delete set null,
+  pool_id    uuid references pools(id) on delete cascade,
+  title      varchar(120) not null,
+  body       text not null,
+  created_at timestamptz not null default now()
+);
 
 -- Optional: run the archive step in-database with Supabase pg_cron instead of APScheduler.
 -- (Push reminders still need the API process, so keep SCHEDULER_ENABLED=true for those.)
