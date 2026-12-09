@@ -2,6 +2,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 
+import httpx
 import jwt
 from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -24,46 +25,73 @@ def is_campus_email(email: str) -> bool:
 
 
 @lru_cache
-def _ms_jwks() -> jwt.PyJWKClient:
-    tenant = get_settings().ms_authority_tenant
+def _google_jwks() -> jwt.PyJWKClient:
     return jwt.PyJWKClient(
-        f"https://login.microsoftonline.com/{tenant}/discovery/v2.0/keys",
+        "https://www.googleapis.com/oauth2/v3/certs",
         cache_keys=True,
         lifespan=6 * 3600,
     )
 
 
-def verify_microsoft_id_token(id_token: str, nonce: str | None) -> dict:
-    """Verify an Entra ID (v2.0) ID token and enforce the Plaksha tenant + email domain."""
+def exchange_google_code_and_verify(
+    code: str, code_verifier: str, redirect_uri: str, nonce: str
+) -> dict:
     settings = get_settings()
-    if not settings.ms_client_id:
-        fail(503, "MS_NOT_CONFIGURED", "Microsoft sign-in isn't configured on the server")
+    if not settings.google_client_id or not settings.google_client_secret:
+        fail(503, "GOOGLE_NOT_CONFIGURED", "Google sign-in isn't configured on the server")
     try:
-        key = _ms_jwks().get_signing_key_from_jwt(id_token).key
+        resp = httpx.post(
+            "https://oauth2.googleapis.com/token",
+            data={
+                "client_id": settings.google_client_id,
+                "client_secret": settings.google_client_secret,
+                "code": code,
+                "code_verifier": code_verifier,
+                "redirect_uri": redirect_uri,
+                "grant_type": "authorization_code",
+            },
+            timeout=10.0,
+        )
+    except httpx.HTTPError:
+        fail(502, "GOOGLE_TOKEN_EXCHANGE_FAILED", "Could not reach Google, try again")
+
+    if resp.status_code != 200:
+        fail(401, "BAD_GOOGLE_TOKEN", "Google sign-in failed, try again")
+
+    id_token = resp.json().get("id_token")
+    if not id_token:
+        fail(401, "BAD_GOOGLE_TOKEN", "Google sign-in failed, try again")
+
+    try:
+        key = _google_jwks().get_signing_key_from_jwt(id_token).key
         claims = jwt.decode(
             id_token,
             key,
             algorithms=["RS256"],
-            audience=settings.ms_client_id,
-            options={"require": ["exp", "iat", "aud", "iss", "tid"]},
+            audience=settings.google_client_id,
+            options={"require": ["exp", "iat", "aud", "iss", "sub"]},
             leeway=60,
         )
     except (jwt.PyJWTError, KeyError, ValueError):
-        fail(401, "BAD_MS_TOKEN", "Microsoft sign-in failed, try again")
+        fail(401, "BAD_GOOGLE_TOKEN", "Google sign-in failed, try again")
 
-    tid = claims["tid"]
-    # v2.0 issuer is tenant-specific; with the shared "organizations" key set we must check it ourselves.
-    if claims["iss"] != f"https://login.microsoftonline.com/{tid}/v2.0":
-        fail(401, "BAD_MS_TOKEN", "Microsoft sign-in failed, try again")
-    if settings.ms_tenant_id and tid.lower() != settings.ms_tenant_id.lower():
-        fail(403, "WRONG_TENANT", f"Sign in with your @{settings.allowed_domain} Microsoft account")
-    if nonce is not None and claims.get("nonce") != nonce:
-        fail(401, "BAD_MS_TOKEN", "Sign-in expired, try again")
+    if claims["iss"] not in ("https://accounts.google.com", "accounts.google.com"):
+        fail(401, "BAD_GOOGLE_TOKEN", "Google sign-in failed, try again")
+    if claims.get("nonce") != nonce:
+        fail(401, "BAD_GOOGLE_TOKEN", "Sign-in expired, try again")
+    if claims.get("email_verified") is not True:
+        fail(403, "EMAIL_NOT_VERIFIED", "Verify your Google email first")
 
-    email = (claims.get("email") or claims.get("preferred_username") or claims.get("upn") or "").lower()
+    email = (claims.get("email") or "").strip().lower()
     if not is_campus_email(email):
         fail(403, "WRONG_DOMAIN", f"Sign in with your @{settings.allowed_domain} account")
-    return {"email": email, "name": claims.get("name") or email.split("@")[0]}
+
+    return {
+        "subject": claims["sub"],
+        "email": email,
+        "name": claims.get("name") or email.split("@")[0],
+        "avatar": claims.get("picture"),
+    }
 
 
 def issue_token(user: User) -> str:

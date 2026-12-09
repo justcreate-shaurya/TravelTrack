@@ -26,17 +26,21 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 
 create table if not exists users (
-  id          uuid primary key default gen_random_uuid(),
-  name        varchar(120) not null,
-  email       varchar(254) not null unique,
-  phone       varchar(20),                         -- E.164 digits without '+', used for wa.me links
-  batch       varchar(8),                          -- graduating year, e.g. '2029'
-  upi_id      varchar(120),
-  avatar_url  text,
-  is_banned   boolean not null default false,
-  created_at  timestamptz not null default now()
+  id             uuid primary key default gen_random_uuid(),
+  name           varchar(120) not null,
+  email          varchar(254) not null unique,
+  oauth_provider varchar(32),
+  oauth_subject  varchar(255),
+  phone          varchar(20),                         -- E.164 digits without '+', used for wa.me links
+  batch          varchar(8),                          -- graduating year, e.g. '2029'
+  upi_id         varchar(120),
+  avatar_url     text,
+  is_banned      boolean not null default false,
+  created_at     timestamptz not null default now()
 );
 create index if not exists ix_users_phone on users (phone);
+create unique index if not exists ux_users_oauth_identity on users (oauth_provider, oauth_subject) where oauth_provider is not null and oauth_subject is not null;
+create unique index if not exists ux_users_email_normalized on users (lower(trim(email)));
 
 create table if not exists pools (
   id                  uuid primary key default gen_random_uuid(),

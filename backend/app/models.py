@@ -14,6 +14,7 @@ from sqlalchemy import (
     Text,
     TypeDecorator,
     Uuid,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -55,10 +56,23 @@ def _enum(e, name: str):
 
 class User(Base):
     __tablename__ = "users"
+    __table_args__ = (
+        Index(
+            "ux_users_oauth_identity",
+            "oauth_provider",
+            "oauth_subject",
+            unique=True,
+            sqlite_where=text("oauth_provider IS NOT NULL AND oauth_subject IS NOT NULL"),
+            postgresql_where=text("oauth_provider IS NOT NULL AND oauth_subject IS NOT NULL"),
+        ),
+        Index("ux_users_email_normalized", text("lower(trim(email))"), unique=True),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String(120))
     email: Mapped[str] = mapped_column(String(254), unique=True, index=True)
+    oauth_provider: Mapped[str | None] = mapped_column(String(32))
+    oauth_subject: Mapped[str | None] = mapped_column(String(255))
     phone: Mapped[str | None] = mapped_column(String(20), index=True)  # E.164 digits, no '+'
     batch: Mapped[str | None] = mapped_column(String(8))
     upi_id: Mapped[str | None] = mapped_column(String(120))

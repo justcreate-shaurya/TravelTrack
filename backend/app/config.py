@@ -12,9 +12,8 @@ class Settings(BaseSettings):
     jwt_secret: str = "change-me"
     jwt_ttl_hours: int = 24 * 14
 
-    # Microsoft Entra ID (Office 365) app registration
-    ms_client_id: str = ""
-    ms_tenant_id: str = ""  # Directory (tenant) ID GUID; empty = any work/school tenant
+    google_client_id: str = ""
+    google_client_secret: str = ""
     allowed_domain: str = "plaksha.edu.in"
     dev_login: bool = False
     admin_emails: str = ""
@@ -51,14 +50,6 @@ class Settings(BaseSettings):
     # Geoapify (reliable, free tier); without it, the public Photon instance at GEOCODER_URL.
     geoapify_api_key: str = ""
     geocoder_url: str = "https://photon.komoot.io"
-
-    @property
-    def ms_authority_tenant(self) -> str:
-        if self.ms_tenant_id:
-            return self.ms_tenant_id
-        if self.allowed_domain.strip() in ("", "*"):
-            return "common"
-        return "organizations"
 
     @property
     def admin_email_set(self) -> set[str]:

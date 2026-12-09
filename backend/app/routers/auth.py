@@ -4,11 +4,11 @@ import secrets
 from datetime import timedelta
 
 from fastapi import APIRouter, Depends
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from .. import email_sender
-from ..auth import is_campus_email, issue_token, verify_microsoft_id_token
+from ..auth import exchange_google_code_and_verify, is_campus_email, issue_token
 from ..config import get_settings
 from ..db import get_db
 from ..errors import fail
@@ -17,9 +17,9 @@ from ..push import push_enabled
 from ..schemas import (
     AuthOut,
     DevLoginIn,
+    GoogleLoginIn,
     MeOut,
     MetaOut,
-    MicrosoftLoginIn,
     OtpRequestIn,
     OtpRequestOut,
     OtpVerifyIn,
@@ -28,16 +28,61 @@ from ..schemas import (
 router = APIRouter(tags=["auth"])
 
 
+def _update_existing_user(user: User, name: str, avatar: str | None) -> None:
+    if user.is_banned:
+        fail(403, "USER_BANNED", "Your account has been suspended")
+    if not (user.name or "").strip():
+        user.name = name
+    if not user.avatar_url and avatar:
+        user.avatar_url = avatar
+
+
 def _upsert_user(db: Session, email: str, name: str, avatar: str | None) -> User:
-    email = email.lower().strip()
-    user = db.scalars(select(User).where(User.email == email)).first()
+    normalized = email.strip().lower()
+    user = db.scalars(
+        select(User).where(func.lower(func.trim(User.email)) == normalized)
+    ).first()
     if user is None:
-        user = User(email=email, name=name, avatar_url=avatar)
+        user = User(email=normalized, name=name, avatar_url=avatar)
         db.add(user)
     else:
-        if user.is_banned:
-            fail(403, "USER_BANNED", "Your account has been suspended")
-        user.avatar_url = avatar or user.avatar_url
+        _update_existing_user(user, name, avatar)
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+def _resolve_oauth_user(
+    db: Session,
+    provider: str,
+    subject: str,
+    email: str,
+    name: str,
+    avatar: str | None,
+) -> User:
+    normalized = email.strip().lower()
+    user = db.scalars(
+        select(User).where(User.oauth_provider == provider, User.oauth_subject == subject)
+    ).first()
+    if user is None:
+        user = db.scalars(
+            select(User).where(func.lower(func.trim(User.email)) == normalized)
+        ).first()
+        if user is not None:
+            _update_existing_user(user, name, avatar)
+            user.oauth_provider = provider
+            user.oauth_subject = subject
+        else:
+            user = User(
+                email=normalized,
+                name=name,
+                avatar_url=avatar,
+                oauth_provider=provider,
+                oauth_subject=subject,
+            )
+            db.add(user)
+    else:
+        _update_existing_user(user, name, avatar)
     db.commit()
     db.refresh(user)
     return user
@@ -47,8 +92,7 @@ def _upsert_user(db: Session, email: str, name: str, avatar: str | None) -> User
 def meta():
     s = get_settings()
     return MetaOut(
-        ms_client_id=s.ms_client_id,
-        ms_tenant=s.ms_authority_tenant,
+        google_client_id=s.google_client_id,
         dev_login=s.dev_login,
         otp_enabled=s.otp_enabled,
         allowed_domain=s.allowed_domain,
@@ -59,10 +103,19 @@ def meta():
     )
 
 
-@router.post("/auth/microsoft", response_model=AuthOut)
-def microsoft_login(body: MicrosoftLoginIn, db: Session = Depends(get_db)):
-    info = verify_microsoft_id_token(body.id_token, body.nonce)
-    user = _upsert_user(db, info["email"], info["name"], None)
+@router.post("/auth/google", response_model=AuthOut)
+def google_login(body: GoogleLoginIn, db: Session = Depends(get_db)):
+    info = exchange_google_code_and_verify(
+        body.code, body.code_verifier, body.redirect_uri, body.nonce
+    )
+    user = _resolve_oauth_user(
+        db,
+        "google",
+        info["subject"],
+        info["email"],
+        info["name"],
+        info["avatar"],
+    )
     return AuthOut(token=issue_token(user), user=MeOut.model_validate(user))
 
 
@@ -100,7 +153,9 @@ def request_otp(body: OtpRequestIn, db: Session = Depends(get_db)):
     email = body.email.lower().strip()
     if not is_campus_email(email):
         fail(403, "WRONG_DOMAIN", f"Use an @{s.allowed_domain} address")
-    existing = db.scalars(select(User).where(User.email == email)).first()
+    existing = db.scalars(
+        select(User).where(func.lower(func.trim(User.email)) == email)
+    ).first()
     if existing is not None and existing.is_banned:
         fail(403, "USER_BANNED", "Your account has been suspended")
 
@@ -134,7 +189,9 @@ def verify_otp(body: OtpVerifyIn, db: Session = Depends(get_db)):
     email = body.email.lower().strip()
     if not is_campus_email(email):
         fail(403, "WRONG_DOMAIN", f"Use an @{s.allowed_domain} address")
-    existing = db.scalars(select(User).where(User.email == email)).first()
+    existing = db.scalars(
+        select(User).where(func.lower(func.trim(User.email)) == email)
+    ).first()
     if existing is not None and existing.is_banned:
         fail(403, "USER_BANNED", "Your account has been suspended")
 

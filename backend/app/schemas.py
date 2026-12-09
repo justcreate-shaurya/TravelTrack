@@ -21,9 +21,11 @@ MIN_TRIP_KM = 0.3
 # --- auth / users -------------------------------------------------------------------------
 
 
-class MicrosoftLoginIn(BaseModel):
-    id_token: str = Field(min_length=20)
-    nonce: str = Field(min_length=8, max_length=128)
+class GoogleLoginIn(BaseModel):
+    code: str
+    code_verifier: str
+    redirect_uri: str
+    nonce: str
 
 
 class DevLoginIn(BaseModel):
@@ -381,8 +383,7 @@ class PushSubIn(BaseModel):
 
 
 class MetaOut(BaseModel):
-    ms_client_id: str
-    ms_tenant: str  # tenant GUID, or "organizations"
+    google_client_id: str
     dev_login: bool
     otp_enabled: bool
     allowed_domain: str
