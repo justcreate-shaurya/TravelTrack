@@ -13,7 +13,7 @@ from .matching import VEHICLE_RULES
 Direction = Literal["outbound", "inbound", "other"]
 
 MAX_WINDOW = timedelta(hours=6)
-MAX_ADVANCE = timedelta(days=30)
+MAX_ADVANCE = timedelta(days=60)
 PAST_TOLERANCE = timedelta(minutes=10)
 MIN_TRIP_KM = 0.3
 
@@ -276,7 +276,7 @@ class PoolCreate(_WindowMixin):
         if self.window_end < now - PAST_TOLERANCE:
             raise ValueError("That window is already over")
         if self.window_start > now + MAX_ADVANCE:
-            raise ValueError("Pools can be posted at most 30 days ahead")
+            raise ValueError("Pools can be posted at most 60 days ahead")
         vehicle_seats = VEHICLE_RULES[self.vehicle].seats
         if self.max_seats is None:
             self.max_seats = min(4, vehicle_seats)

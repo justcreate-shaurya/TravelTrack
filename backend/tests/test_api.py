@@ -194,7 +194,7 @@ def test_force_create_and_validation(client, login):
     # Too wide, already over, too far ahead.
     assert client.post("/pools", json=airport_pool(120, 400, force=True), headers=a).status_code == 422
     assert client.post("/pools", json=airport_pool(-120, 30, force=True), headers=a).status_code == 422
-    far = airport_pool(60 * 24 * 31, 30, force=True)
+    far = airport_pool(60 * 24 * 61, 30, force=True)
     assert client.post("/pools", json=far, headers=a).status_code == 422
     # Places need a real name and real coordinates.
     for origin in ({"name": " x ", "lat": 30.7, "lng": 76.7}, {"name": "Nowhere", "lat": 91, "lng": 76.7}):

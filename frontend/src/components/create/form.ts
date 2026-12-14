@@ -11,7 +11,7 @@ export const FLEX_OPTIONS = [15, 30, 45, 60] as const;
 export const STEP_TITLES = ["Where to?", "When?", "Your ride"] as const;
 export const LAST_STEP = STEP_TITLES.length - 1;
 /** Rides can be posted at most this many days ahead (backend rule). */
-export const MAX_DAYS_AHEAD = 30;
+export const MAX_DAYS_AHEAD = 60;
 
 export interface CreateForm {
   origin: Place | null;
